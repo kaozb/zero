@@ -2,13 +2,15 @@
  * button.css — 网址瓦片（玻璃）
  *
  * 每条网址是一块独立的玻璃小片：半透明底 + 背景模糊 + 顶部高光棱。
- * 悬停时整块向上浮起、透光度提高，底部透出一道渐变色条。
+ * 悬停时整块底色变成蓝色、文字转白，并轻微上浮。
+ * 单个瓦片宽度封顶 --tile-w-max，链接少时不会被拉成一根长杠。
  * 编辑模式下右侧让出位置给编辑 / 删除按钮。
  * --------------------------------------------------------------- */
 
 .nv-item {
     position:relative;
     min-width:0;
+    max-width:var(--tile-w-max);
     border-radius:var(--r-md)
 }
 
@@ -53,23 +55,9 @@
     inset:0;
     border-radius:inherit;
     pointer-events:none;
-    background:linear-gradient(150deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 46%)
-}
-
-/* 悬停时底部透出的渐变色条 */
-.site-btn::after {
-    content:"";
-    position:absolute;
-    left:0;
-    top:50%;
-    width:3px;
-    height:0;
-    -webkit-transform:translateY(-50%);
-    transform:translateY(-50%);
-    border-radius:0 3px 3px 0;
-    background:var(--accent-grad);
-    -webkit-transition:height var(--t-base) var(--ease-spring);
-    transition:height var(--t-base) var(--ease-spring)
+    background:linear-gradient(150deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 46%);
+    -webkit-transition:opacity var(--t-fast) var(--ease);
+    transition:opacity var(--t-fast) var(--ease)
 }
 
 .site-btn .nv-name {
@@ -82,16 +70,21 @@
     white-space:nowrap
 }
 
-.site-btn:hover {
-    color:var(--c-text);
-    background:var(--tile-bg-hover);
-    border-color:rgba(255, 255, 255, .8);
-    -webkit-transform:translateY(-2px);
-    transform:translateY(-2px);
-    box-shadow:inset 0 1px 0 rgba(255, 255, 255, .98), 0 16px 28px -18px var(--tile-sh)
-}
-.site-btn:hover::after {
-    height:58%
+/* 悬停：整块背景变蓝，文字转白。
+   只在支持 hover 的设备上生效，避免手机上点完留一块蓝瓦片 */
+@media (hover:hover) {
+    .site-btn:hover {
+        color:var(--tile-hover-fg);
+        background:var(--tile-hover-bg);
+        border-color:rgba(255, 255, 255, .42);
+        -webkit-transform:translateY(-2px);
+        transform:translateY(-2px);
+        box-shadow:inset 0 1px 0 rgba(255, 255, 255, .42), 0 14px 26px -14px var(--accent-glow)
+    }
+    /* 蓝底上把斜向高光收一收，否则左上角会被洗白 */
+    .site-btn:hover::before {
+        opacity:.3
+    }
 }
 
 .site-btn:active {

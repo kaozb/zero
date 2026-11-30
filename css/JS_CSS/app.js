@@ -229,7 +229,6 @@
        （只出现在极窄屏 + 极多链接的组合里）才会多出一行 */
     var TILE_FLOOR = 96
     var TILE_FLOOR_EDIT = 140
-    var TILE_MAX = 224          /* 每列最大宽度：链接少的分类不至于被拉成几根长杠 */
 
     /* 取分类行里链接那一列的可用宽度（第二列；单列布局时就是整行） */
     function linksTrackWidth(group) {
@@ -284,12 +283,7 @@
             } else {
                 ul.removeAttribute("data-dense")
             }
-            /* 只有一两个链接时不必拉满整行，否则瓦片会变成一根长杠 */
-            if (cols <= 2) {
-                ul.style.maxWidth = cols * TILE_MAX + (cols - 1) * gap + "px"
-            } else {
-                ul.style.removeProperty("max-width")
-            }
+            /* 单个瓦片的最大宽度（--tile-w-max）交给 CSS 封顶，不在这里算 px */
         })
     }
 
