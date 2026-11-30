@@ -36,15 +36,13 @@
     /* 让滑块贴合当前选中的引擎标签 */
     function syncSegThumb() {
         var active = searchTabs && $(".active", searchTabs)
-        if (!active) return
-        var ar = active.getBoundingClientRect()
-        if (!ar.width) return
-        segThumb.style.width = ar.width + "px"
-        segThumb.style.height = ar.height + "px"
-        /* 先归零再量滑块自身原点：按容器实际口径对齐，避免边框/内边距偏移 */
-        segThumb.style.transform = "translate(0,0)"
-        var tr = segThumb.getBoundingClientRect()
-        segThumb.style.transform = `translate(${ar.left - tr.left}px,${ar.top - tr.top}px)`
+        if (!active || !segThumb) return
+        if (!active.offsetWidth) return
+        segThumb.style.width = active.offsetWidth + "px"
+        segThumb.style.height = active.offsetHeight + "px"
+        /* 按标签在容器内的布局偏移定位：offsetLeft/Top 不含 transform，
+           快速连点时不会把上一次滑块动画的中间态误当起点，导致落点偏移 */
+        segThumb.style.transform = `translate(${active.offsetLeft}px,${active.offsetTop}px)`
     }
 
     function applyEngine(key) {
