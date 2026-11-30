@@ -513,6 +513,14 @@
 
     /* ----------------------------------------------------------- 启动 */
 
+    /* 顶栏卡片已移除：滚动后给 header 垫一薄层，保证按钮浮在内容上仍可读 */
+    var header = $("#site-header")
+    if (header) {
+        var syncHeader = () => header.classList.toggle("scrolled", window.scrollY > 8)
+        window.addEventListener("scroll", syncHeader, { passive: true })
+        syncHeader()
+    }
+
     Store.start()
     render()
 })()
