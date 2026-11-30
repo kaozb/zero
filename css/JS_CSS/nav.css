@@ -5,7 +5,8 @@
  *   · 背景是流动的极光画布，所有面板都是浮在上面的玻璃
  *   · 顶栏是悬浮的玻璃胶囊，滚到哪儿都跟着
  *   · 搜索框是一颗大玻璃珠，引擎切换是同材质的分段器
- *   · 分类不再是「左标签 + 右网格」，而是一张张独立的玻璃卡片
+ *   · 所有分类收进一张拉通的玻璃大卡片，一排一个分类：
+ *     左列是分类名，右列是链接瓦片，瓦片最多排两行
  *   · 卡片入场从下方浮起，逐个错开，整页是连续的液态节奏
  * --------------------------------------------------------------- */
 
@@ -301,7 +302,7 @@
         height var(--t-base) var(--ease-spring)
 }
 
-/* ========================================================== 分类卡网格 */
+/* ========================================================== 分类区 */
 
 .works {
     padding-bottom:72px
@@ -313,40 +314,56 @@
     transition:opacity var(--t-base) var(--ease)
 }
 
-/* 卡片自适应成列：宽屏三列，中屏两列，手机单列 */
 .work-link .info {
-    display:grid;
-    grid-template-columns:repeat(auto-fill, minmax(320px, 1fr));
-    gap:18px;
-    -webkit-align-items:start;
-    align-items:start
+    display:block
 }
 
+/* 一张拉通的玻璃大卡片，所有分类都收在里面 */
+.nv-board {
+    padding:6px 22px 10px;
+    border-radius:var(--r-xl)
+}
+
+/* 一排一个分类：左列是分类名，右列是链接瓦片 */
 .nv-group {
     position:relative;
-    padding:20px 20px 22px;
-    border-radius:var(--r-xl);
-    -webkit-transition:transform var(--t-base) var(--ease-spring), box-shadow var(--t-base) var(--ease);
-    transition:transform var(--t-base) var(--ease-spring), box-shadow var(--t-base) var(--ease)
+    display:grid;
+    grid-template-columns:minmax(118px, 168px) minmax(0, 1fr);
+    gap:12px 22px;
+    -webkit-align-items:start;
+    align-items:start;
+    margin:0 -12px;
+    padding:16px 12px;
+    border-radius:var(--r-md);
+    -webkit-transition:background-color var(--t-fast) var(--ease);
+    transition:background-color var(--t-fast) var(--ease)
 }
 .nv-group:hover {
-    box-shadow:
-        inset 0 1px 0 var(--glass-rim),
-        inset 0 -1px 0 var(--glass-rim-2),
-        0 34px 64px -30px var(--glass-sh),
-        0 10px 26px -18px var(--glass-sh-soft)
+    background:var(--glass-bg-3)
 }
 
-/* 分类头：色点 + 名称 + 数量 + 右侧工具 */
+/* 行与行之间一道发丝线，第一排不需要 */
+.nv-group + .nv-group::before {
+    content:"";
+    position:absolute;
+    left:12px;
+    right:12px;
+    top:0;
+    height:1px;
+    background:var(--c-hair)
+}
+
+/* 分类头：色点 + 名称 + 数量 + 右侧工具（单行，名称过长就截断） */
 .nv-cat {
     display:-webkit-box;
     display:-webkit-flex;
     display:flex;
     -webkit-align-items:center;
     align-items:center;
-    gap:9px;
+    gap:8px;
     min-width:0;
-    margin-bottom:14px
+    /* 与右侧第一行瓦片（46px）垂直居中对齐 */
+    min-height:46px
 }
 
 .nv-cat-dot {
@@ -359,6 +376,10 @@
 }
 
 .nv-cat-name {
+    -webkit-box-flex:0;
+    -webkit-flex:0 1 auto;
+    flex:0 1 auto;
+    min-width:0;
     font-size:15px;
     font-weight:650;
     letter-spacing:.01em;
@@ -380,14 +401,26 @@
 }
 
 .nv-cat-tools {
+    flex:0 0 auto;
     margin-left:auto
 }
 
+/* 列数由 app.js 按「最多两行」算好后写进 --cols */
 .nv-links {
     display:grid;
-    grid-template-columns:repeat(auto-fill, minmax(138px, 1fr));
+    grid-template-columns:repeat(var(--cols, 4), minmax(0, 1fr));
     gap:8px;
     min-width:0
+}
+
+/* 链接多、瓦片被压窄时把间距收一点，名称不至于被截掉太多 */
+.nv-links[data-dense] {
+    gap:6px
+}
+
+/* 编辑模式下分类头要放下两个操作按钮，左列给宽一点 */
+body.nv-edit-mode .nv-group {
+    grid-template-columns:minmax(140px, 196px) minmax(0, 1fr)
 }
 
 /* 空分类：虚线玻璃占位 */
@@ -403,7 +436,6 @@
 }
 
 .nv-blank {
-    grid-column:1 / -1;
     padding:80px 0;
     text-align:center;
     font-size:15px;
@@ -422,11 +454,6 @@
     animation-delay:var(--d, 0ms)
 }
 
-.nv-group:hover {
-    -webkit-transform:translateY(-4px);
-    transform:translateY(-4px)
-}
-
 /* ========================================================== 小屏适配 */
 
 @media screen and (max-width:834px) {
@@ -434,8 +461,25 @@
         padding:26px 0 22px
     }
 
-    .work-link .info {
-        grid-template-columns:repeat(auto-fill, minmax(280px, 1fr))
+    .nv-board {
+        padding:4px 16px 8px
+    }
+
+    .nv-group {
+        grid-template-columns:minmax(96px, 132px) minmax(0, 1fr);
+        gap:10px 16px;
+        margin:0 -8px;
+        padding:14px 8px
+    }
+
+    /* 编辑模式下分类名要放下两个按钮，左列稍宽一点 */
+    body.nv-edit-mode .nv-group {
+        grid-template-columns:minmax(120px, 156px) minmax(0, 1fr)
+    }
+
+    .nv-group + .nv-group::before {
+        left:8px;
+        right:8px
     }
 }
 
@@ -487,17 +531,30 @@
         font-size:14px
     }
 
-    .work-link .info {
-        grid-template-columns:1fr;
-        gap:14px
-    }
-
-    .nv-group {
-        padding:18px 16px 20px;
+    /* 手机上分类名换到上面一行，链接网格占满整行 */
+    .nv-board {
+        padding:2px 14px 6px;
         border-radius:var(--r-lg)
     }
 
-    .nv-links {
-        grid-template-columns:repeat(auto-fill, minmax(126px, 1fr))
+    .nv-group {
+        grid-template-columns:minmax(0, 1fr);
+        gap:10px;
+        margin:0;
+        padding:14px 0
+    }
+
+    /* 手机上分类名始终在上方单独一行，编辑模式也不改成两列 */
+    body.nv-edit-mode .nv-group {
+        grid-template-columns:minmax(0, 1fr)
+    }
+
+    .nv-group + .nv-group::before {
+        left:0;
+        right:0
+    }
+
+    .nv-cat {
+        min-height:0
     }
 }

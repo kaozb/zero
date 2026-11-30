@@ -175,40 +175,137 @@
         var list = Store.all()
         var html = ""
 
-        /* 一个分类 = 一张玻璃卡片：卡头是分类名，主体是链接瓦片网格 */
-        list.forEach(function (group, g) {
-            html += '<div class="nv-group glass" data-g="' + g + '">'
-            html += '<div class="nv-cat" data-g="' + g + '">' +
-                '<span class="nv-cat-dot"></span>' +
-                '<span class="nv-cat-name">' + esc(group.tag) + "</span>" +
-                '<span class="nv-cat-count">' + group.link.length + "</span>" +
-                catToolsHtml(g) +
-                "</div>"
-
-            if (!group.link.length) {
-                html += '<ul class="nv-links">' +
-                    '<li class="nv-empty" data-g="' + g + '">' +
-                    '<span class="nv-empty-hint">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</span>' +
-                    "</li></ul>"
-            } else {
-                html += '<ul class="nv-links">'
-                group.link.forEach(function (item, i) {
-                    html += linkItemHtml(item, g, i)
-                })
-                html += "</ul>"
-            }
-
-            html += "</div>"
-        })
-
+        /* 全部分类收进一张拉通的玻璃大卡片，里面一排一个分类：
+           左列是分类名，右列是链接瓦片；瓦片最多两行，列数由 syncCols() 算。 */
         if (!list.length) {
             html = '<div class="nv-blank">还没有任何分类，点击右上角齿轮后「新增分类」开始。</div>'
+        } else {
+            html += '<div class="nv-board glass">'
+            list.forEach(function (group, g) {
+                html += '<div class="nv-group" data-g="' + g + '">'
+
+                html += '<div class="nv-cat" data-g="' + g + '">' +
+                    '<span class="nv-cat-dot"></span>' +
+                    '<span class="nv-cat-name" title="' + esc(group.tag) + '">' +
+                    esc(group.tag) + "</span>" +
+                    '<span class="nv-cat-count">' + group.link.length + "</span>" +
+                    catToolsHtml(g) +
+                    "</div>"
+
+                if (!group.link.length) {
+                    html += '<ul class="nv-links">' +
+                        '<li class="nv-empty" data-g="' + g + '">' +
+                        '<span class="nv-empty-hint">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</span>' +
+                        "</li></ul>"
+                } else {
+                    html += '<ul class="nv-links">'
+                    group.link.forEach(function (item, i) {
+                        html += linkItemHtml(item, g, i)
+                    })
+                    html += "</ul>"
+                }
+
+                html += "</div>"
+            })
+            html += "</div>"
         }
 
         info.innerHTML = html
         if (workLink) workLink.style.opacity = "1"
+        syncCols()
         observeReveal()
     }
+
+    /* --------------------------------------------- 链接瓦片的列数 */
+
+    /* 一个分类里的链接最多排两行：
+       一行放得下就只排一行；放不下时折成两行，并把链接均分到两行
+       （8 个链接 → 4 列 × 2 行，而不是 6 + 2 那样长短不齐）。
+       「两行」是硬约束：链接特别多时宁可把瓦片排窄，也不再长出第三行。
+       列数写进 --cols 交给 CSS 生成网格。 */
+    var TILE_MIN = 132          /* 常态下每列最小宽度 */
+    var TILE_MIN_EDIT = 186     /* 编辑模式下要给悬浮按钮让位 */
+    /* 为了守住两行，列宽可以再压到这个下限；压到下限仍放不下时
+       （只出现在极窄屏 + 极多链接的组合里）才会多出一行 */
+    var TILE_FLOOR = 96
+    var TILE_FLOOR_EDIT = 140
+    var TILE_MAX = 224          /* 每列最大宽度：链接少的分类不至于被拉成几根长杠 */
+
+    /* 取分类行里链接那一列的可用宽度（第二列；单列布局时就是整行） */
+    function linksTrackWidth(group) {
+        var tpl = window.getComputedStyle(group).gridTemplateColumns
+        var parts = tpl.split(/\s+/).map(parseFloat).filter(function (v) {
+            return !isNaN(v)
+        })
+        return parts.length ? parts[parts.length - 1] : group.clientWidth
+    }
+
+    function syncCols() {
+        if (!info) return
+        var edit = document.body.classList.contains("nv-edit-mode")
+        var minTile = edit ? TILE_MIN_EDIT : TILE_MIN
+        var floorTile = edit ? TILE_FLOOR_EDIT : TILE_FLOOR
+
+        $all(".nv-group", info).forEach(function (group) {
+            var ul = $(".nv-links", group)
+            if (!ul) return
+
+            /* 空分类的占位块要横跨整行，不参与分列 */
+            if ($(".nv-empty", ul)) {
+                ul.style.removeProperty("--cols")
+                ul.removeAttribute("data-dense")
+                return
+            }
+
+            var n = ul.children.length
+            if (!n) return
+
+            var gap = parseFloat(window.getComputedStyle(ul).columnGap) || 8
+            var avail = linksTrackWidth(group)
+            if (!avail) return
+
+            /* 一行最多能放几列（先按常规最小宽度算） */
+            var maxCols = Math.max(1, Math.floor((avail + gap) / (minTile + gap)))
+            /* 一行放得下就一行，否则均分成两行 */
+            var cols = n <= maxCols ? n : Math.min(maxCols, Math.ceil(n / 2))
+
+            /* 两行是硬约束：链接多到两行放不下时，允许瓦片比常规宽度更窄，
+               直到列宽压到下限为止（再窄就真的放不下文字了） */
+            var need = Math.ceil(n / 2)
+            if (cols < need) {
+                var floorCols = Math.max(1, Math.floor((avail + gap) / (floorTile + gap)))
+                cols = Math.min(need, floorCols)
+            }
+
+            ul.style.setProperty("--cols", cols)
+            /* 瓦片被压到比常规宽度还窄时标记一下，让间距收一点 */
+            if (cols > maxCols) {
+                ul.setAttribute("data-dense", "")
+            } else {
+                ul.removeAttribute("data-dense")
+            }
+            /* 只有一两个链接时不必拉满整行，否则瓦片会变成一根长杠 */
+            if (cols <= 2) {
+                ul.style.maxWidth = cols * TILE_MAX + (cols - 1) * gap + "px"
+            } else {
+                ul.style.removeProperty("max-width")
+            }
+        })
+    }
+
+    /* 尺寸变化只重算一次，避免 resize 时反复强制布局 */
+    var colsRaf = 0
+
+    function queueCols() {
+        if (colsRaf) return
+        colsRaf = window.requestAnimationFrame(function () {
+            colsRaf = 0
+            syncCols()
+        })
+    }
+
+    window.addEventListener("resize", queueCols)
+    window.addEventListener("load", queueCols)
 
     /* ------------------------------------------------- 卡片入场渐显 */
 
@@ -335,7 +432,15 @@
             }
             if (!target || target.classList.contains("nv-dragging")) return
             var rect = target.getBoundingClientRect()
-            var before = e.clientX < rect.left + rect.width / 2
+            /* 瓦片可能排成两行：跨行时按纵向判断，同一行内按横向判断 */
+            var before
+            if (e.clientY < rect.top) {
+                before = true
+            } else if (e.clientY > rect.bottom) {
+                before = false
+            } else {
+                before = e.clientX < rect.left + rect.width / 2
+            }
             target.classList.add(before ? "nv-drop-before" : "nv-drop-after")
         })
 
@@ -630,6 +735,8 @@
     /* 齿轮切换编辑模式：控制工具栏与各项编辑/删除按钮的显隐 */
     function setEditMode(on) {
         document.body.classList.toggle("nv-edit-mode", !!on)
+        /* 编辑模式下瓦片要让位给悬浮按钮，列数需要重算 */
+        queueCols()
     }
 
     var gear = $("#nav-gear")
