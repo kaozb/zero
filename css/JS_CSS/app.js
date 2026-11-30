@@ -8,7 +8,6 @@
  *   5. 导入导出、恢复默认
  *
  * 依赖：store.js（NavStore）
- * 已用原生 DOM API 重写，不再依赖 jQuery。
  * --------------------------------------------------------------- */
 (function () {
     "use strict"
@@ -139,7 +138,6 @@
         applyEngine(saved)
     })()
 
-    /* 字体加载完 / 窗口尺寸变化后，滑块要重新贴合一次 */
     window.addEventListener("resize", syncSegThumb)
     window.addEventListener("load", syncSegThumb)
 
@@ -188,15 +186,12 @@
                     '<span class="nv-cat-dot"></span>' +
                     '<span class="nv-cat-name" title="' + esc(group.tag) + '">' +
                     esc(group.tag) + "</span>" +
-                    '<span class="nv-cat-count">' + group.link.length + "</span>" +
                     catToolsHtml(g) +
                     "</div>"
 
                 if (!group.link.length) {
                     html += '<ul class="nv-links">' +
-                        '<li class="nv-empty" data-g="' + g + '">' +
-                        '<span class="nv-empty-hint">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</span>' +
-                        "</li></ul>"
+                        '<li class="nv-empty" data-g="' + g + '">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</li></ul>'
                 } else {
                     html += '<ul class="nv-links">'
                     group.link.forEach(function (item, i) {
@@ -213,7 +208,6 @@
         info.innerHTML = html
         if (workLink) workLink.style.opacity = "1"
         syncCols()
-        observeReveal()
     }
 
     /* --------------------------------------------- 链接瓦片的列数 */
@@ -252,7 +246,6 @@
             /* 空分类的占位块要横跨整行，不参与分列 */
             if ($(".nv-empty", ul)) {
                 ul.style.removeProperty("--cols")
-                ul.removeAttribute("data-dense")
                 return
             }
 
@@ -277,12 +270,6 @@
             }
 
             ul.style.setProperty("--cols", cols)
-            /* 瓦片被压到比常规宽度还窄时标记一下，让间距收一点 */
-            if (cols > maxCols) {
-                ul.setAttribute("data-dense", "")
-            } else {
-                ul.removeAttribute("data-dense")
-            }
             /* 单个瓦片的最大宽度（--tile-w-max）交给 CSS 封顶，不在这里算 px */
         })
     }
@@ -300,53 +287,6 @@
 
     window.addEventListener("resize", queueCols)
     window.addEventListener("load", queueCols)
-
-    /* ------------------------------------------------- 卡片入场渐显 */
-
-    var revealObserver = null
-    var revealed = []
-
-    function observeReveal() {
-        if (!info) return
-        /* 重新渲染后旧的观察目标已经失效，先摘掉 */
-        revealed.forEach(function (el) {
-            if (revealObserver) revealObserver.unobserve(el)
-        })
-        revealed = []
-
-        var groups = $all(".nv-group", info)
-        if (!groups.length) return
-
-        var reduced = window.matchMedia &&
-            window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        if (reduced || !("IntersectionObserver" in window)) {
-            return
-        }
-
-        if (!revealObserver) {
-            revealObserver = new IntersectionObserver(function (entries) {
-                entries.forEach(function (entry) {
-                    if (!entry.isIntersecting) return
-                    entry.target.classList.add("is-anim")
-                    revealObserver.unobserve(entry.target)
-                })
-            }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 })
-        }
-
-        groups.forEach(function (el, i) {
-            /* 同屏的卡片依次错开入场，像液面上一圈圈荡开的波纹 */
-            el.style.setProperty("--d", (i % 6) * 45 + "ms")
-            var r = el.getBoundingClientRect()
-            if (r.top < window.innerHeight && r.bottom > 0) {
-                /* 首屏内的卡片直接入场，不用等观察器 */
-                el.classList.add("is-anim")
-            } else {
-                /* 屏幕之外的等滚到时再入场 */
-                revealObserver.observe(el)
-                revealed.push(el)
-            }
-        })
-    }
 
     /* Store 在数据变化后回调这里刷新视图 */
     window.navAppRefresh = render
@@ -399,7 +339,6 @@
             drag = null
         })
 
-        /* 从元素自身或所属行读取分类下标 */
         function rowList(el) {
             var ul = el.closest("ul")
             if (ul && info.contains(ul)) return ul
@@ -656,12 +595,7 @@
     if (modal) {
         modal.addEventListener("click", function (e) {
             if (e.target.closest("[data-nv-close]")) closeModal()
-        })
-    }
-
-    /* 点击编辑器内部不冒泡到"退出编辑模式"的处理 */
-    if (modal) {
-        modal.addEventListener("click", function (e) {
+            /* 弹窗内部的点击不冒泡到「退出编辑模式」的处理 */
             e.stopPropagation()
         })
     }
@@ -696,30 +630,18 @@
         themeBtn.setAttribute("title", dark ? "浅色模式" : "夜间模式")
     }
 
-    function setTheme(dark, animate) {
-        var root = document.documentElement
-        root.classList.toggle("dark", !!dark)
+    function setTheme(dark) {
+        document.documentElement.classList.toggle("dark", !!dark)
         paintThemeButton(!!dark)
-
-        if (animate) {
-            /* 只在切换瞬间挂上过渡类，结束后摘掉，
-               避免常驻后覆盖其它组件的交互过渡 */
-            root.classList.add("theme-anim")
-            if (themeBtn) themeBtn.classList.add("switching")
-            setTimeout(function () {
-                root.classList.remove("theme-anim")
-                if (themeBtn) themeBtn.classList.remove("switching")
-            }, 320)
-        }
     }
 
-    setTheme(getPref(THEME_KEY) === "dark", false)
+    setTheme(getPref(THEME_KEY) === "dark")
 
     if (themeBtn) {
         themeBtn.addEventListener("click", function (e) {
             e.stopPropagation()
             var dark = !document.documentElement.classList.contains("dark")
-            setTheme(dark, true)
+            setTheme(dark)
             setPref(THEME_KEY, dark ? "dark" : "light")
         })
     }

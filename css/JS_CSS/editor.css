@@ -1,8 +1,8 @@
 /* ---------------------------------------------------------------
  * editor.css — 编辑模式的工具栏、弹窗、拖拽态、提示
  *
- * 全部沿用与页面一致的玻璃材质：同一套模糊、同一套描边、同一套阴影，
- * 编辑态和浏览态看起来是同一个系统里的两种状态。
+ * 沿用同一套玻璃材质；弹窗蒙层不再叠 backdrop-filter（其下已有
+ * .glass 面板模糊，双层模糊代价高且视觉增益小）。
  * --------------------------------------------------------------- */
 
 /* ========================================================= 拖拽状态 */
@@ -13,10 +13,10 @@
 
 /* 落点提示：瓦片内亮起一道竖条。悬停态底色已经变蓝，竖条改用白色才看得见 */
 .nv-item.nv-drop-before .site-btn {
-    box-shadow:inset 3px 0 0 var(--c-on-dark), inset 0 1px 0 var(--tile-rim), 0 0 0 3px var(--accent-soft)
+    box-shadow:inset 3px 0 0 var(--c-on-dark), inset 0 1px 0 var(--glass-rim), 0 0 0 3px var(--accent-soft)
 }
 .nv-item.nv-drop-after .site-btn {
-    box-shadow:inset -3px 0 0 var(--c-on-dark), inset 0 1px 0 var(--tile-rim), 0 0 0 3px var(--accent-soft)
+    box-shadow:inset -3px 0 0 var(--c-on-dark), inset 0 1px 0 var(--glass-rim), 0 0 0 3px var(--accent-soft)
 }
 .nv-empty.nv-drop-before {
     border-color:var(--accent);
@@ -32,16 +32,12 @@
     top:50%;
     z-index:3;
     display:none;
-    -webkit-transform:translateY(-50%);
     transform:translateY(-50%);
-    -webkit-align-items:center;
     align-items:center;
     gap:4px
 }
 
 body.nv-edit-mode .nv-tools {
-    display:-webkit-inline-box;
-    display:-webkit-inline-flex;
     display:inline-flex
 }
 
@@ -49,83 +45,62 @@ body.nv-edit-mode .nv-tools {
     position:relative;
     z-index:3;
     display:none;
-    -webkit-align-items:center;
     align-items:center;
     gap:4px
 }
 
 body.nv-edit-mode .nv-cat-tools {
-    display:-webkit-inline-box;
-    display:-webkit-inline-flex;
     display:inline-flex
 }
 
 .nv-tool,
 .nv-cat-edit,
 .nv-cat-del {
-    display:-webkit-inline-box;
-    display:-webkit-inline-flex;
     display:inline-flex;
-    -webkit-align-items:center;
     align-items:center;
-    -webkit-justify-content:center;
     justify-content:center;
     width:22px;
     height:22px;
     font-size:11px;
     color:var(--c-text-2);
-    background:var(--tile-bg-hover);
+    background:var(--tile-bg);
     border:1px solid var(--glass-line);
     border-radius:8px;
-    -webkit-backdrop-filter:blur(8px);
-    backdrop-filter:blur(8px);
-    -webkit-transition:color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease),
-        transform var(--t-fast) var(--ease-spring);
     transition:color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease),
         transform var(--t-fast) var(--ease-spring)
 }
 .nv-tool:hover,
 .nv-cat-edit:hover {
     color:var(--accent);
-    -webkit-transform:scale(1.1);
     transform:scale(1.1)
 }
 .nv-tool-del:hover,
 .nv-cat-del:hover {
     color:var(--c-danger);
-    -webkit-transform:scale(1.1);
     transform:scale(1.1)
 }
 
 /* ============================================================ 工具栏 */
 
-/* 悬浮在右侧的玻璃条：默认收成一条窄轨，悬停时展开出文字，
-   这样常态只占 60px 宽，不会长时间压住右侧一列内容 */
+/* 悬浮在右侧的玻璃条：默认收成一条窄轨，悬停时展开出文字 */
 #nav-toolbar {
     position:fixed;
     right:max(16px, calc((100vw - 1228px) / 2));
     top:50%;
     z-index:25;
     display:none;
-    -webkit-flex-direction:column;
     flex-direction:column;
-    -webkit-align-items:stretch;
     align-items:stretch;
     gap:3px;
     width:58px;
     padding:7px;
-    background:var(--glass-bg);
+    background:var(--glass-bg-2);
     border:1px solid var(--glass-line);
     border-radius:var(--r-lg);
-    -webkit-backdrop-filter:blur(26px) saturate(180%);
-    backdrop-filter:blur(26px) saturate(180%);
     box-shadow:
         inset 0 1px 0 var(--glass-rim),
-        inset 0 -1px 0 var(--glass-rim-2),
         0 30px 60px -30px var(--glass-sh);
-    -webkit-transform:translateY(-50%);
     transform:translateY(-50%);
-    -webkit-transition:width .34s var(--ease-spring);
     transition:width .34s var(--ease-spring)
 }
 
@@ -134,22 +109,17 @@ body.nv-edit-mode .nv-cat-tools {
 }
 
 body.nv-edit-mode #nav-toolbar {
-    display:-webkit-box;
-    display:-webkit-flex;
     display:flex;
-    -webkit-animation:nv-slide-in .38s var(--ease-spring);
     animation:nv-slide-in .38s var(--ease-spring)
 }
 
 @keyframes nv-slide-in {
     from {
         opacity:0;
-        -webkit-transform:translateY(-50%) translateX(28px);
         transform:translateY(-50%) translateX(28px)
     }
     to {
         opacity:1;
-        -webkit-transform:translateY(-50%) translateX(0);
         transform:translateY(-50%) translateX(0)
     }
 }
@@ -157,12 +127,10 @@ body.nv-edit-mode #nav-toolbar {
 @keyframes nv-slide-up {
     from {
         opacity:0;
-        -webkit-transform:translateY(28px);
         transform:translateY(28px)
     }
     to {
         opacity:1;
-        -webkit-transform:translateY(0);
         transform:translateY(0)
     }
 }
@@ -171,28 +139,21 @@ body.nv-edit-mode #nav-toolbar {
 .nv-sep {
     width:1px;
     height:22px;
-    -webkit-align-self:center;
     align-self:center;
     margin:2px 0;
     background:var(--c-hair);
-    -webkit-transition:width .3s var(--ease), height .3s var(--ease), margin .3s var(--ease);
     transition:width .3s var(--ease), height .3s var(--ease), margin .3s var(--ease)
 }
 #nav-toolbar:hover .nv-sep {
     width:auto;
     height:1px;
-    -webkit-align-self:stretch;
     align-self:stretch;
     margin:4px 10px
 }
 
 .nv-btn {
-    display:-webkit-box;
-    display:-webkit-flex;
     display:flex;
-    -webkit-align-items:center;
     align-items:center;
-    -webkit-justify-content:flex-start;
     justify-content:flex-start;
     height:44px;
     padding:0 12px;
@@ -211,8 +172,6 @@ body.nv-edit-mode #nav-toolbar {
     color:var(--c-text)
 }
 .nv-btn .fa {
-    -webkit-box-flex:0;
-    -webkit-flex:0 0 20px;
     flex:0 0 20px;
     width:20px;
     text-align:center;
@@ -229,7 +188,6 @@ body.nv-edit-mode #nav-toolbar {
     opacity:0;
     overflow:hidden;
     white-space:nowrap;
-    -webkit-transition:max-width .3s var(--ease), opacity .2s var(--ease), margin-left .3s var(--ease);
     transition:max-width .3s var(--ease), opacity .2s var(--ease), margin-left .3s var(--ease)
 }
 #nav-toolbar:hover .nv-btn span {
@@ -241,11 +199,10 @@ body.nv-edit-mode #nav-toolbar {
 .nv-btn-primary {
     color:#fff;
     background:var(--accent-grad);
-    box-shadow:0 12px 24px -14px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, .4)
+    box-shadow:0 12px 24px -14px var(--accent-glow)
 }
 .nv-btn-primary:hover {
     color:#fff;
-    background:var(--accent-grad);
     filter:brightness(1.06)
 }
 .nv-btn-primary .fa,
@@ -293,10 +250,7 @@ body.nv-locked {
 .nv-modal-mask {
     position:absolute;
     inset:0;
-    background:rgba(16, 22, 44, .38);
-    -webkit-backdrop-filter:blur(10px) saturate(120%);
-    backdrop-filter:blur(10px) saturate(120%);
-    -webkit-animation:nv-fade .28s var(--ease);
+    background:rgba(16, 22, 44, .44);
     animation:nv-fade .28s var(--ease)
 }
 
@@ -306,45 +260,32 @@ body.nv-locked {
     max-width:calc(100vw - 32px);
     max-height:88vh;
     margin:8vh auto;
-    display:-webkit-box;
-    display:-webkit-flex;
     display:flex;
-    -webkit-flex-direction:column;
     flex-direction:column;
     background:var(--glass-bg-2);
     border:1px solid var(--glass-line);
     border-radius:var(--r-xl);
-    -webkit-backdrop-filter:blur(42px) saturate(180%);
-    backdrop-filter:blur(42px) saturate(180%);
     box-shadow:
         inset 0 1px 0 var(--glass-rim),
-        inset 0 -1px 0 var(--glass-rim-2),
         0 56px 100px -44px var(--glass-sh);
     overflow:hidden;
-    -webkit-animation:nv-pop .34s var(--ease-spring);
     animation:nv-pop .34s var(--ease-spring)
 }
 
 @keyframes nv-pop {
     from {
         opacity:0;
-        -webkit-transform:translateY(14px) scale(.96);
         transform:translateY(14px) scale(.96)
     }
     to {
         opacity:1;
-        -webkit-transform:none;
         transform:none
     }
 }
 
 .nv-modal-head {
-    display:-webkit-box;
-    display:-webkit-flex;
     display:flex;
-    -webkit-align-items:center;
     align-items:center;
-    -webkit-justify-content:space-between;
     justify-content:space-between;
     padding:18px 22px;
     border-bottom:1px solid var(--c-hair)
@@ -358,19 +299,14 @@ body.nv-locked {
 .nv-close {
     width:28px;
     height:28px;
-    display:-webkit-inline-box;
-    display:-webkit-inline-flex;
     display:inline-flex;
-    -webkit-align-items:center;
     align-items:center;
-    -webkit-justify-content:center;
     justify-content:center;
     font-size:20px;
     line-height:1;
     color:var(--c-muted);
     border-radius:50%;
     cursor:pointer;
-    -webkit-transition:color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
     transition:color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease)
 }
 .nv-close:hover {
@@ -384,10 +320,7 @@ body.nv-locked {
 }
 
 .nv-modal-foot {
-    display:-webkit-box;
-    display:-webkit-flex;
     display:flex;
-    -webkit-justify-content:flex-end;
     justify-content:flex-end;
     gap:10px;
     padding:16px 22px;
@@ -412,6 +345,7 @@ body.nv-locked {
     cursor:default
 }
 
+/* 弹窗输入框：底色更透一点，去掉与全局控件重复的过渡 */
 .nv-field input[type=text],
 .nv-field input[type=search],
 .nv-field select {
@@ -422,24 +356,7 @@ body.nv-locked {
     color:var(--c-text);
     background:var(--glass-bg-3);
     border:1px solid var(--glass-line);
-    border-radius:var(--r-md);
-    /* 弹窗本身已经模糊过，输入框不再叠一层 */
-    -webkit-backdrop-filter:none;
-    backdrop-filter:none;
-    -webkit-transition:border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease),
-        background-color var(--t-fast) var(--ease);
-    transition:border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease),
-        background-color var(--t-fast) var(--ease)
-}
-.nv-field input[type=text]::placeholder,
-.nv-field input[type=search]::placeholder {
-    color:var(--c-muted-2)
-}
-.nv-field input[type=text]:focus,
-.nv-field input[type=search]:focus,
-.nv-field select:focus {
-    border-color:var(--accent);
-    box-shadow:inset 0 1px 0 var(--glass-rim), 0 0 0 4px var(--accent-soft)
+    border-radius:var(--r-md)
 }
 
 /* ============================================================== 提示 */
@@ -456,22 +373,16 @@ body.nv-locked {
     background:var(--glass-bg-2);
     border:1px solid var(--glass-line);
     border-radius:var(--r-pill);
-    -webkit-backdrop-filter:blur(26px) saturate(180%);
-    backdrop-filter:blur(26px) saturate(180%);
     box-shadow:inset 0 1px 0 var(--glass-rim), 0 24px 48px -26px var(--glass-sh);
     opacity:0;
     visibility:hidden;
-    -webkit-transform:translate(-50%, 12px);
     transform:translate(-50%, 12px);
-    -webkit-transition:opacity var(--t-base) var(--ease), visibility var(--t-base) var(--ease),
-        -webkit-transform var(--t-base) var(--ease-spring);
     transition:opacity var(--t-base) var(--ease), visibility var(--t-base) var(--ease),
         transform var(--t-base) var(--ease-spring)
 }
 #nv-toast.show {
     opacity:1;
     visibility:visible;
-    -webkit-transform:translate(-50%, 0);
     transform:translate(-50%, 0)
 }
 
@@ -484,11 +395,9 @@ body.nv-edit-mode #nav-gear {
 }
 #nav-gear .fa {
     display:block;
-    -webkit-transition:-webkit-transform var(--t-base) var(--ease-spring);
     transition:transform var(--t-base) var(--ease-spring)
 }
 body.nv-edit-mode #nav-gear .fa {
-    -webkit-transform:rotate(90deg);
     transform:rotate(90deg)
 }
 
@@ -502,15 +411,11 @@ body.nv-edit-mode #nav-gear .fa {
         bottom:14px;
         top:auto;
         width:auto;
-        -webkit-flex-direction:row;
         flex-direction:row;
-        -webkit-justify-content:center;
         justify-content:center;
-        -webkit-transform:none;
         transform:none;
         overflow-x:auto;
-        scrollbar-width:none;
-        -ms-overflow-style:none
+        scrollbar-width:none
     }
     #nav-toolbar::-webkit-scrollbar {
         display:none
@@ -527,14 +432,12 @@ body.nv-edit-mode #nav-gear .fa {
     }
 
     body.nv-edit-mode #nav-toolbar {
-        -webkit-animation:nv-slide-up .38s var(--ease-spring);
         animation:nv-slide-up .38s var(--ease-spring)
     }
 
     .nv-sep {
         width:1px;
         height:22px;
-        -webkit-align-self:center;
         align-self:center;
         margin:0 2px
     }
