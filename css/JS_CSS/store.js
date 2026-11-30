@@ -62,7 +62,15 @@ window.NavStore = (function () {
             { name: "十年", url: "https://www.foreverblog.cn/feeds.html" },
             { name: "微博", url: "https://weibo.com/" },
             { name: "腾讯新闻", url: "https://news.qq.com/" },
-            { name: "游民星空", url: "https://www.gamersky.com/" }
+            { name: "游民星空", url: "https://www.gamersky.com/" },
+            { name: "36氪", url: "https://36kr.com/" },
+            { name: "虎嗅", url: "https://www.huxiu.com/" },
+            { name: "爱范儿", url: "https://www.ifanr.com/" },
+            { name: "IT之家", url: "https://www.ithome.com/" },
+            { name: "极客公园", url: "https://www.geekpark.net/" },
+            { name: "钛媒体", url: "https://www.tmtpost.com/" },
+            { name: "量子位", url: "https://www.qbitai.com/" },
+            { name: "Solidot", url: "https://www.solidot.org/" }
         ]
     }, {
         tag: "长视频",
