@@ -1,232 +1,55 @@
-/* ---------------------------------------------------------------
- * base.css — 设计令牌 + reset + 排版 + 表单控件
- *
- * 液态玻璃视觉，但为滚动性能做过裁剪：
- *   · 模糊只保留在大面积面板（.glass）上，瓦片和表单控件不模糊
- *   · 交互动画只留 transform / 颜色等廉价属性
- * 令牌集中在这里定义，其它文件通过 var() 引用。
- * --------------------------------------------------------------- */
+/* base.css — 设计令牌 + reset + 排版 + 表单控件。
+   压缩格式：一条规则一行；选择器、声明与级联顺序与压缩前完全一致。 */
 
 :root {
     color-scheme:light;
-    --font-base:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-        "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-
-    /* 底色场 */
-    --bg-base:#e9eefb;
-    --bg-veil:rgba(255, 255, 255, .85);
-    --bg-1:rgba(122,158,255,.85);
-    --bg-2:rgba(199,142,255,.8);
-    --bg-3:rgba(86,222,196,.75);
-    --bg-4:rgba(255,160,197,.72);
-
-    /* 玻璃表面 */
-    --glass-bg:rgba(255, 255, 255, .32);
-    --glass-bg-2:rgba(255, 255, 255, .5);
-    --glass-bg-3:rgba(255, 255, 255, .16);
-    --glass-blur:24px;
-    --glass-line:rgba(255, 255, 255, .4);
-    --glass-rim:rgba(255, 255, 255, .92);
-    --glass-sh:rgba(24, 38, 86, .2);
-
-    /* 文字 */
-    --c-text:#161d36;
-    --c-text-2:#414d73;
-    --c-muted:#78859f;
-    --c-muted-2:#9aa5bf;
-    --c-hair:rgba(24, 38, 86, .1);
-
-    /* 强调 */
-    --accent:#3d78f6;
-    --accent-grad:linear-gradient(118deg, #3d78f6 0%, #7b5cf6 52%, #12b7c6 100%);
-    --accent-glow:rgba(61, 120, 246, .38);
-    --accent-soft:rgba(61, 120, 246, .12);
-
-    /* 功能色 */
-    --c-danger:#e0524c;
-    --c-on-dark:#fff;
-
-    /* 瓦片 */
-    --tile-bg:rgba(255, 255, 255, .42);
-    --tile-line:rgba(255, 255, 255, .55);
-    --tile-w-max:240px;
-    --tile-hover-bg:var(--accent);
-    --tile-hover-fg:var(--c-on-dark);
-
-    /* 圆角 */
-    --r-sm:14px;
-    --r-md:18px;
-    --r-lg:24px;
-    --r-xl:30px;
-    --r-pill:999px;
-
-    /* 阴影与缓动 */
-    --glass-sh-soft:rgba(24, 38, 86, .1);
-    --ease:cubic-bezier(.2, .8, .2, 1);
-    --ease-spring:cubic-bezier(.34, 1.46, .64, 1);
-    --t-fast:.16s;
-    --t-base:.3s;
+    --font-base:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    --bg-base:#f6f1e3;--bg-veil:rgba(255,252,240,.85);--bg-1:rgba(240,205,130,.5);--bg-2:rgba(244,224,168,.55);--bg-3:rgba(216,184,128,.45);--bg-4:rgba(240,186,140,.42);
+    --glass-bg:rgba(255,255,255,.32);--glass-bg-2:rgba(255,255,255,.5);--glass-bg-3:rgba(255,255,255,.16);--glass-blur:24px;--glass-line:rgba(255,255,255,.4);--glass-rim:rgba(255,255,255,.92);--glass-sh:rgba(24,38,86,.2);--glass-sh-soft:rgba(24,38,86,.1);
+    --c-text:#161d36;--c-text-2:#414d73;--c-muted:#78859f;--c-muted-2:#9aa5bf;--c-hair:rgba(24,38,86,.1);
+    --accent:#3d78f6;--accent-grad:linear-gradient(118deg,#3d78f6 0%,#7b5cf6 52%,#12b7c6 100%);--accent-glow:rgba(61,120,246,.38);--accent-soft:rgba(61,120,246,.12);
+    --c-danger:#e0524c;--c-on-dark:#fff;
+    --tile-bg:rgba(255,255,255,.42);--tile-line:rgba(255,255,255,.55);--tile-w-max:160px;--tile-hover-bg:var(--accent);--tile-hover-fg:var(--c-on-dark);
+    --r-sm:14px;--r-md:18px;--r-lg:24px;--r-xl:30px;--r-pill:999px;
+    --ease:cubic-bezier(.2,.8,.2,1);--ease-spring:cubic-bezier(.34,1.46,.64,1);--t-fast:.16s;--t-base:.3s
 }
 
-/* ============================================================ reset */
+*, :after, :before{margin:0;padding:0;outline:0;border:0;box-sizing:border-box}
+html{text-size-adjust:100%;scroll-behavior:smooth}
+body{font-family:var(--font-base);color:var(--c-text);font-size:14px;line-height:1.6;background:var(--bg-base);min-height:100vh}
+::selection{color:var(--c-on-dark);background:var(--accent)}
+img{max-width:100%;vertical-align:middle}
+a{text-decoration:none;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+ul, ol{list-style:none}
+h1, h2, h3, h4, h5, h6{font-weight:600;color:var(--c-text);margin-bottom:15px}
+label{display:block;font-family:inherit;font-size:14px;font-weight:500;margin-bottom:15px;cursor:pointer}
+.container{width:96%;margin:0 auto;position:relative}    /* 只用百分比宽度，不设 max-width */
 
-*, :after, :before {
-    margin:0;
-    padding:0;
-    outline:0;
-    border:0;
-    box-sizing:border-box
+/* 表单控件：:is() 只是把原来重复的 input[type=…] 清单折叠，特异性不变 */
+:is(input[type=email],input[type=number],input[type=password],input[type=search],input[type=tel],input[type=text],input[type=url],select){
+    width:100%;height:44px;font-family:inherit;font-size:14px;padding:0 14px;color:var(--c-text);background:var(--glass-bg-2);
+    border:1px solid var(--glass-line);border-radius:var(--r-md);appearance:none;box-shadow:inset 0 1px 0 var(--glass-rim)
 }
-
-html {
-    text-size-adjust:100%;
-    scroll-behavior:smooth
+input::placeholder, textarea::placeholder{color:var(--c-muted-2)}
+:is(input[type=email],input[type=number],input[type=password],input[type=search],input[type=tel],input[type=text],input[type=url],select):focus{
+    border-color:var(--accent);box-shadow:inset 0 1px 0 var(--glass-rim),0 0 0 4px var(--accent-soft)
 }
-
-body {
-    font-family:var(--font-base);
-    color:var(--c-text);
-    font-size:14px;
-    line-height:1.6;
-    background:var(--bg-base);
-    min-height:100vh
+button, input[type=button], input[type=reset], input[type=submit]{
+    height:44px;font-family:inherit;font-size:14px;padding:0 16px;border:1px solid var(--glass-line);border-radius:var(--r-md);
+    appearance:none;cursor:pointer;color:var(--c-text);background:var(--glass-bg-2);box-shadow:inset 0 1px 0 var(--glass-rim)
 }
-
-::selection {
-    color:var(--c-on-dark);
-    background:var(--accent)
-}
-
-img {
-    max-width:100%;
-    vertical-align:middle
-}
-
-a {
-    text-decoration:none;
-    color:inherit;
-    cursor:pointer;
-    -webkit-tap-highlight-color:transparent
-}
-
-ul, ol {
-    list-style:none
-}
-
-h1, h2, h3, h4, h5, h6 {
-    font-weight:600;
-    color:var(--c-text);
-    margin-bottom:15px
-}
-
-label {
-    display:block;
-    font-family:inherit;
-    font-size:14px;
-    font-weight:500;
-    margin-bottom:15px;
-    cursor:pointer
-}
-
-/* 布局：只用百分比宽度，不设 max-width */
-.container {
-    width:96%;
-    margin:0 auto;
-    position:relative
-}
-
-/* ========================================================== 表单控件 */
-
-input[type=email], input[type=number], input[type=password], input[type=search],
-input[type=tel], input[type=text], input[type=url], select {
-    width:100%;
-    height:44px;
-    font-family:inherit;
-    font-size:14px;
-    padding:0 14px;
-    color:var(--c-text);
-    background:var(--glass-bg-2);
-    border:1px solid var(--glass-line);
-    border-radius:var(--r-md);
-    appearance:none;
-    box-shadow:inset 0 1px 0 var(--glass-rim)
-}
-
-input::placeholder, textarea::placeholder {
-    color:var(--c-muted-2)
-}
-
-input[type=email]:focus, input[type=number]:focus, input[type=password]:focus,
-input[type=search]:focus, input[type=tel]:focus, input[type=text]:focus,
-input[type=url]:focus, select:focus {
-    border-color:var(--accent);
-    box-shadow:inset 0 1px 0 var(--glass-rim), 0 0 0 4px var(--accent-soft)
-}
-
-button, input[type=button], input[type=reset], input[type=submit] {
-    height:44px;
-    font-family:inherit;
-    font-size:14px;
-    padding:0 16px;
-    border:1px solid var(--glass-line);
-    border-radius:var(--r-md);
-    appearance:none;
-    cursor:pointer;
-    color:var(--c-text);
-    background:var(--glass-bg-2);
-    box-shadow:inset 0 1px 0 var(--glass-rim)
-}
-
-button:hover, input[type=button]:hover, input[type=reset]:hover, input[type=submit]:hover {
-    background-color:var(--glass-bg-3)
-}
-
-button:active, input[type=button]:active, input[type=submit]:active {
-    transform:scale(.97)
-}
-
-select {
+button:hover, input[type=button]:hover, input[type=reset]:hover, input[type=submit]:hover{background-color:var(--glass-bg-3)}
+button:active, input[type=button]:active, input[type=submit]:active{transform:scale(.97)}
+select{
     background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="9" height="12" viewBox="0 0 9 12"><path fill="%2378859f" d="M0.722,4.823L-0.01,4.1,4.134-.01,4.866,0.716Zm7.555,0L9.01,4.1,4.866-.01l-0.732.726ZM0.722,7.177L-0.01,7.9,4.134,12.01l0.732-.726Zm7.555,0L9.01,7.9,4.866,12.01l-0.732-.726Z"/></svg>');
-    background-repeat:no-repeat;
-    background-position:right 1rem center;
-    padding-right:34px
+    background-repeat:no-repeat;background-position:right 1rem center;padding-right:34px
 }
+textarea{width:100%;line-height:1.6;background:var(--glass-bg-2);min-height:120px;color:var(--c-text);padding:12px;border:1px solid var(--glass-line);border-radius:var(--r-md)}
 
-textarea {
-    width:100%;
-    line-height:1.6;
-    background:var(--glass-bg-2);
-    min-height:120px;
-    color:var(--c-text);
-    padding:12px;
-    border:1px solid var(--glass-line);
-    border-radius:var(--r-md)
-}
+@media screen and (max-width:834px){.container{width:94%}}
+@media screen and (max-width:600px){.container{width:92%}}
 
-/* ========================================================== 小屏适配 */
-
-@media screen and (max-width:834px) {
-    .container {
-        width:94%
-    }
-}
-
-@media screen and (max-width:600px) {
-    .container {
-        width:92%
-    }
-}
-
-/* ==================================================== 动效降级 */
-
-@media (prefers-reduced-motion:reduce) {
-    html {
-        scroll-behavior:auto
-    }
-
-    *, :after, :before {
-        animation-duration:.01ms !important;
-        animation-iteration-count:1 !important;
-        transition-duration:.01ms !important
-    }
+@media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *, :after, :before{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important}
 }

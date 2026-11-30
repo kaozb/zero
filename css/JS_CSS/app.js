@@ -1,304 +1,190 @@
-/* ---------------------------------------------------------------
- * app.js — 页面交互层
- *
- *   1. 搜索引擎切换（记住上次选择）
- *   2. 链接列表渲染
- *   3. 编辑模式：网址 / 分类的增删改
- *   4. 拖拽排序（含跨分类）
- *   5. 导入导出、恢复默认
- *
- * 依赖：store.js（NavStore）
- * --------------------------------------------------------------- */
+/* app.js — 页面交互：搜索引擎切换（记忆上次选择）、链接渲染、编辑模式
+   （网址/分类增删改）、拖拽排序（含跨分类）、导入导出与恢复默认。
+   数据层见 store.js（NavStore）。 */
 (function () {
     "use strict"
 
     var Store = window.NavStore
     if (!Store) return
 
-    var SRCH_KEY = "nav_srch_v1"
-    var TOAST_MS = 2200
+    var SRCH_KEY = "nav_srch_v1", TOAST_MS = 2200
 
-    /* ------------------------------------------------------------ 小工具 */
+    function $(sel, root) { return (root || document).querySelector(sel) }
+    function $all(sel, root) { return [...(root || document).querySelectorAll(sel)] }
+    function $btn(sel, fn) { var el = $(sel); if (el) el.addEventListener("click", fn) }
+    /* 读写 localStorage 偏好，失败静默降级 */
+    function getPref(k) { try { return localStorage.getItem(k) } catch (e) { return null } }
+    function setPref(k, v) { try { localStorage.setItem(k, v) } catch (e) {} }
 
-    function $(sel, root) {
-        return (root || document).querySelector(sel)
-    }
-
-    function $all(sel, root) {
-        return Array.prototype.slice.call((root || document).querySelectorAll(sel))
-    }
-
-    function esc(str) {
-        return String(str == null ? "" : str)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;")
-    }
-
-    /* 读写在 localStorage 的偏好，失败时静默降级为默认值 */
-    function getPref(key) {
-        try {
-            return window.localStorage.getItem(key)
-        } catch (e) {
-            return null
-        }
-    }
-
-    function setPref(key, value) {
-        try {
-            window.localStorage.setItem(key, value)
-        } catch (e) {
-        }
-    }
-
-    /* --------------------------------------------------- 1. 搜索引擎切换 */
-
-    /* 每个引擎对应的表单提交地址、查询参数名、占位文字 */
+    /* ------------------------------------------------ 1. 搜索引擎切换
+       每项：提交地址、参数名、占位文字、可选隐藏参数（hl / tbm） */
     var ENGINES = {
-        bing: { action: "https://cn.bing.com/search", name: "q", placeholder: "必应 搜索" },
-        baidu: { action: "https://www.baidu.com/s", name: "word", placeholder: "百度一下，你就知道" },
-        google: { action: "https://www.google.com/search", name: "q", placeholder: "Google 搜索" },
-        lookao: { action: "https://zh.wikipedia.org/w/index.php", name: "search", placeholder: "维基百科" },
-        scholar: { action: "https://scholar.google.com/scholar", name: "q", placeholder: "中英文文献检索", hl: "zh-CN" },
-        image: { action: "https://www.google.com/search", name: "q", placeholder: "海量图片搜索", tbm: "isch" },
-        torrent: { action: "https://www.shodan.io/search", name: "query", placeholder: "shodan搜索" }
+        bing: ["https://cn.bing.com/search", "q", "必应 搜索"],
+        baidu: ["https://www.baidu.com/s", "word", "百度一下，你就知道"],
+        google: ["https://www.google.com/search", "q", "Google 搜索"],
+        lookao: ["https://zh.wikipedia.org/w/index.php", "search", "维基百科"],
+        scholar: ["https://scholar.google.com/scholar", "q", "中英文文献检索", { hl: "zh-CN" }],
+        image: ["https://www.google.com/search", "q", "海量图片搜索", { tbm: "isch" }],
+        torrent: ["https://www.shodan.io/search", "query", "shodan搜索"]
     }
 
     var searchForm = $(".search-form")
     var searchInput = $(".search-keyword")
     var searchTabs = $(".search-tab")
-    var segThumb = searchTabs ? $(".seg-thumb", searchTabs) : null
+    var segThumb = searchTabs && $(".seg-thumb", searchTabs)
 
     /* 让滑块贴合当前选中的引擎标签 */
     function syncSegThumb() {
-        if (!searchTabs || !segThumb) return
-        var active = $(".active", searchTabs)
+        var active = searchTabs && $(".active", searchTabs)
         if (!active) return
         var ar = active.getBoundingClientRect()
         if (!ar.width) return
         segThumb.style.width = ar.width + "px"
         segThumb.style.height = ar.height + "px"
-        /* 先归零再量一次滑块自身的原点：浏览器按哪种口径算容器原点，
-           这里就按哪种口径对齐，避免边框 / 内边距带来的偏移 */
+        /* 先归零再量滑块自身原点：按容器实际口径对齐，避免边框/内边距偏移 */
         segThumb.style.transform = "translate(0,0)"
         var tr = segThumb.getBoundingClientRect()
-        segThumb.style.transform = "translate(" + (ar.left - tr.left) + "px," +
-            (ar.top - tr.top) + "px)"
+        segThumb.style.transform = `translate(${ar.left - tr.left}px,${ar.top - tr.top}px)`
     }
 
     function applyEngine(key) {
         var cfg = ENGINES[key]
         if (!cfg || !searchForm || !searchInput) return
+        searchForm.setAttribute("action", cfg[0])
+        searchInput.setAttribute("name", cfg[1])
+        searchInput.setAttribute("placeholder", cfg[2])
 
-        searchForm.setAttribute("action", cfg.action)
-        searchInput.setAttribute("name", cfg.name)
-        searchInput.setAttribute("placeholder", cfg.placeholder)
-
-        /* 学术/图片需要在提交时附带隐藏参数（hl / tbm） */
-        $all(".search-hidden", searchForm).forEach(function (el) {
-            el.parentNode.removeChild(el)
-        })
-        ;["hl", "tbm"].forEach(function (extra) {
-            if (!cfg[extra]) return
+        $all(".search-hidden", searchForm).forEach(el => el.remove())
+        if (cfg[3]) for (var k in cfg[3]) {
             var hidden = document.createElement("input")
             hidden.type = "hidden"
             hidden.className = "search-hidden"
-            hidden.name = extra
-            hidden.value = cfg[extra]
+            hidden.name = k
+            hidden.value = cfg[3][k]
             searchForm.insertBefore(hidden, searchInput)
-        })
-
-        if (searchTabs) {
-            $all("span", searchTabs).forEach(function (tab) {
-                tab.classList.toggle("active", tab.classList.contains(key))
-            })
         }
+
+        $all("span", searchTabs).forEach(tab => tab.classList.toggle("active", tab.classList.contains(key)))
         syncSegThumb()
     }
 
-    if (searchTabs) {
-        searchTabs.addEventListener("click", function (e) {
-            var tab = e.target.closest("span")
-            if (!tab || !searchTabs.contains(tab)) return
-            /* 取 className 里的第一个 token 作为引擎标识 */
-            var key = (tab.className || "").split(/\s+/)[0]
-            if (!ENGINES[key]) return
-            applyEngine(key)
-            setPref(SRCH_KEY, key)
-            if (searchInput) searchInput.focus()
-        })
-    }
+    searchTabs && searchTabs.addEventListener("click", e => {
+        var tab = e.target.closest("span")
+        if (!tab || !searchTabs.contains(tab)) return
+        var key = tab.className.split(/\s+/)[0]         /* 首个 token 即引擎标识 */
+        if (!ENGINES[key]) return
+        applyEngine(key)
+        setPref(SRCH_KEY, key)
+        searchInput && searchInput.focus()
+    })
 
-    /* 启动时恢复上次选择，非法值回退到必应 */
-    ;(function initEngine() {
-        var saved = getPref(SRCH_KEY)
-        if (!saved || !ENGINES[saved]) saved = "bing"
-        applyEngine(saved)
-    })()
-
+    /* 启动恢复上次选择，非法值回退必应 */
+    var saved = getPref(SRCH_KEY)
+    applyEngine(ENGINES[saved] ? saved : "bing")
     window.addEventListener("resize", syncSegThumb)
     window.addEventListener("load", syncSegThumb)
 
-    /* --------------------------------------------------- 2. 链接列表渲染 */
+    /* ------------------------------------------------ 2. 链接列表渲染 */
 
     var info = $(".work-link .info")
     var workLink = $(".work-link")
 
-    function catToolsHtml(g) {
-        return '<span class="nv-cat-tools">' +
-            '<a href="javascript:;" class="nv-cat-edit" data-act="rename-cat" data-g="' + g +
-            '" title="重命名分类"><i class="fa fa-pencil"></i></a>' +
-            '<a href="javascript:;" class="nv-cat-del" data-act="del-cat" data-g="' + g +
-            '" title="删除分类"><i class="fa fa-trash-o"></i></a>' +
-            "</span>"
-    }
+    const toolBtn = (cls, act, g, i, icon, title) =>
+        `<a href="javascript:;" class="${cls}" data-act="${act}" data-g="${g}"${i != null ? ` data-i="${i}"` : ""} title="${title}"><i class="fa fa-${icon}"></i></a>`
 
     function linkItemHtml(item, g, i) {
-        return '<li class="nv-item" draggable="true" data-g="' + g + '" data-i="' + i + '">' +
-            '<a class="nv-link site-btn" href="' + esc(item.url) + '" target="_blank" rel="noopener" title="' +
-            esc(item.name + " — " + item.url) + '">' +
-            '<span class="nv-name">' + esc(item.name) + "</span></a>" +
-            '<span class="nv-tools">' +
-            '<a href="javascript:;" class="nv-tool" data-act="edit" data-g="' + g + '" data-i="' + i +
-            '" title="编辑"><i class="fa fa-pencil"></i></a>' +
-            '<a href="javascript:;" class="nv-tool nv-tool-del" data-act="del" data-g="' + g +
-            '" data-i="' + i + '" title="删除"><i class="fa fa-times"></i></a>' +
-            "</span></li>"
+        return `<li class="nv-item" draggable="true" data-g="${g}" data-i="${i}">` +
+            `<a class="nv-link site-btn" href="${Store.esc(item.url)}" target="_blank" rel="noopener" title="${Store.esc(item.name)} — ${Store.esc(item.url)}">` +
+            `<span class="nv-name">${Store.esc(item.name)}</span></a>` +
+            `<span class="nv-tools">${toolBtn("nv-tool", "edit", g, i, "pencil", "编辑")}` +
+            `${toolBtn("nv-tool nv-tool-del", "del", g, i, "times", "删除")}</span></li>`
     }
 
     function render() {
         if (!info) return
         var list = Store.all()
-        var html = ""
 
-        /* 全部分类收进一张拉通的玻璃大卡片，里面一排一个分类：
-           左列是分类名，右列是链接瓦片；瓦片最多两行，列数由 syncCols() 算。 */
+        /* 全部分类收进一张拉通的玻璃大卡片，一排一个分类：
+           左列分类名，右列链接瓦片；列数由 syncCols() 按真实宽度算，放不下自然换行。 */
         if (!list.length) {
-            html = '<div class="nv-blank">还没有任何分类，点击右上角齿轮后「新增分类」开始。</div>'
+            info.innerHTML = `<div class="nv-blank">还没有任何分类，点击右上角齿轮后「新增分类」开始。</div>`
         } else {
-            html += '<div class="nv-board glass">'
-            list.forEach(function (group, g) {
-                html += '<div class="nv-group" data-g="' + g + '">'
-
-                html += '<div class="nv-cat" data-g="' + g + '">' +
-                    '<span class="nv-cat-dot"></span>' +
-                    '<span class="nv-cat-name" title="' + esc(group.tag) + '">' +
-                    esc(group.tag) + "</span>" +
-                    catToolsHtml(g) +
-                    "</div>"
-
-                if (!group.link.length) {
-                    html += '<ul class="nv-links">' +
-                        '<li class="nv-empty" data-g="' + g + '">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</li></ul>'
-                } else {
-                    html += '<ul class="nv-links">'
-                    group.link.forEach(function (item, i) {
-                        html += linkItemHtml(item, g, i)
-                    })
-                    html += "</ul>"
-                }
-
-                html += "</div>"
-            })
-            html += "</div>"
+            info.innerHTML = `<div class="nv-board glass">` + list.map((group, g) =>
+                `<div class="nv-group" data-g="${g}">` +
+                `<div class="nv-cat" data-g="${g}"><span class="nv-cat-dot"></span>` +
+                `<span class="nv-cat-name" title="${Store.esc(group.tag)}">${Store.esc(group.tag)}</span>` +
+                `<span class="nv-cat-tools">${toolBtn("nv-cat-edit", "rename-cat", g, null, "pencil", "重命名分类")}` +
+                `${toolBtn("nv-cat-del", "del-cat", g, null, "trash-o", "删除分类")}</span></div>` +
+                `<ul class="nv-links">` +
+                (group.link.length
+                    ? group.link.map((item, i) => linkItemHtml(item, g, i)).join("")
+                    : `<li class="nv-empty" data-g="${g}">空分类，拖一个链接进来，或点击右上角齿轮后「新增网址」</li>`) +
+                `</ul></div>`
+            ).join("") + `</div>`
         }
 
-        info.innerHTML = html
         if (workLink) workLink.style.opacity = "1"
         syncCols()
     }
 
-    /* --------------------------------------------- 链接瓦片的列数 */
+    /* --------------------------------------------- 链接瓦片的列数
+       不限定行数：按可用宽度一行能放几个就放几个，放不下的自然
+       换到下一行（minTile 只是「还算放得下」的最小宽度）。 */
 
-    /* 一个分类里的链接最多排两行：
-       一行放得下就只排一行；放不下时折成两行，并把链接均分到两行
-       （8 个链接 → 4 列 × 2 行，而不是 6 + 2 那样长短不齐）。
-       「两行」是硬约束：链接特别多时宁可把瓦片排窄，也不再长出第三行。
-       列数写进 --cols 交给 CSS 生成网格。 */
-    var TILE_MIN = 132          /* 常态下每列最小宽度 */
-    var TILE_MIN_EDIT = 186     /* 编辑模式下要给悬浮按钮让位 */
-    /* 为了守住两行，列宽可以再压到这个下限；压到下限仍放不下时
-       （只出现在极窄屏 + 极多链接的组合里）才会多出一行 */
-    var TILE_FLOOR = 96
-    var TILE_FLOOR_EDIT = 140
+    var TILE_MIN = 132, TILE_MIN_EDIT = 186
 
-    /* 取分类行里链接那一列的可用宽度（第二列；单列布局时就是整行） */
+    /* 链接列可用宽度（网格第二列；单列布局时即整行） */
     function linksTrackWidth(group) {
-        var tpl = window.getComputedStyle(group).gridTemplateColumns
-        var parts = tpl.split(/\s+/).map(parseFloat).filter(function (v) {
-            return !isNaN(v)
-        })
-        return parts.length ? parts[parts.length - 1] : group.clientWidth
+        var parts = getComputedStyle(group).gridTemplateColumns.split(/\s+/)
+        for (var i = parts.length - 1; i >= 0; i--) {
+            var v = parseFloat(parts[i])
+            if (!isNaN(v)) return v
+        }
+        return group.clientWidth
     }
 
     function syncCols() {
         if (!info) return
         var edit = document.body.classList.contains("nv-edit-mode")
         var minTile = edit ? TILE_MIN_EDIT : TILE_MIN
-        var floorTile = edit ? TILE_FLOOR_EDIT : TILE_FLOOR
 
-        $all(".nv-group", info).forEach(function (group) {
+        $all(".nv-group", info).forEach(group => {
             var ul = $(".nv-links", group)
             if (!ul) return
-
-            /* 空分类的占位块要横跨整行，不参与分列 */
-            if ($(".nv-empty", ul)) {
-                ul.style.removeProperty("--cols")
-                return
-            }
-
+            /* 空分类占位块横跨整行，不参与分列 */
+            if ($(".nv-empty", ul)) { ul.style.removeProperty("--cols"); return }
             var n = ul.children.length
             if (!n) return
 
-            var gap = parseFloat(window.getComputedStyle(ul).columnGap) || 8
+            var gap = parseFloat(getComputedStyle(ul).columnGap) || 8
             var avail = linksTrackWidth(group)
             if (!avail) return
 
-            /* 一行最多能放几列（先按常规最小宽度算） */
-            var maxCols = Math.max(1, Math.floor((avail + gap) / (minTile + gap)))
-            /* 一行放得下就一行，否则均分成两行 */
-            var cols = n <= maxCols ? n : Math.min(maxCols, Math.ceil(n / 2))
-
-            /* 两行是硬约束：链接多到两行放不下时，允许瓦片比常规宽度更窄，
-               直到列宽压到下限为止（再窄就真的放不下文字了） */
-            var need = Math.ceil(n / 2)
-            if (cols < need) {
-                var floorCols = Math.max(1, Math.floor((avail + gap) / (floorTile + gap)))
-                cols = Math.min(need, floorCols)
-            }
+            /* 按真实可用宽度排：能放几列放几列，放不下自然换行，不凑行数 */
+            var cols = Math.min(n, Math.max(1, Math.floor((avail + gap) / (minTile + gap))))
 
             ul.style.setProperty("--cols", cols)
-            /* 单个瓦片的最大宽度（--tile-w-max）交给 CSS 封顶，不在这里算 px */
         })
     }
 
-    /* 尺寸变化只重算一次，避免 resize 时反复强制布局 */
+    /* 尺寸变化只重算一次，避免 resize 反复强制布局 */
     var colsRaf = 0
-
     function queueCols() {
         if (colsRaf) return
-        colsRaf = window.requestAnimationFrame(function () {
-            colsRaf = 0
-            syncCols()
-        })
+        colsRaf = requestAnimationFrame(() => { colsRaf = 0; syncCols() })
     }
 
     window.addEventListener("resize", queueCols)
     window.addEventListener("load", queueCols)
+    window.navAppRefresh = render             /* Store 数据变化后回调刷新 */
 
-    /* Store 在数据变化后回调这里刷新视图 */
-    window.navAppRefresh = render
-
-    /* --------------------------------------------------------- 拖拽排序 */
+    /* ------------------------------------------------------- 拖拽排序 */
 
     var drag = null
 
     function clearDropMarks() {
-        $all(".nv-drop-before, .nv-drop-after, .nv-dragging", info).forEach(function (el) {
-            el.classList.remove("nv-drop-before", "nv-drop-after", "nv-dragging")
-        })
+        $all(".nv-drop-before, .nv-drop-after, .nv-dragging", info)
+            .forEach(el => el.classList.remove("nv-drop-before", "nv-drop-after", "nv-dragging"))
     }
 
     /* 从元素自身或所属行读取分类下标 */
@@ -316,39 +202,31 @@
         return g
     }
 
+    /* 拖到分类名上时，落到它对应的链接网格里 */
+    function rowList(el) {
+        var ul = el.closest("ul")
+        if (ul && info.contains(ul)) return ul
+        var group = el.closest(".nv-group")
+        var list = group && $(".nv-links", group)
+        return list && info.contains(list) ? list : null
+    }
+
     if (info) {
-        info.addEventListener("dragstart", function (e) {
+        info.addEventListener("dragstart", e => {
             var item = e.target.closest(".nv-item")
             if (!item || !info.contains(item)) return
-            drag = {
-                g: parseInt(item.getAttribute("data-g"), 10),
-                i: parseInt(item.getAttribute("data-i"), 10)
-            }
+            drag = { g: +item.getAttribute("data-g"), i: +item.getAttribute("data-i") }
             item.classList.add("nv-dragging")
             if (e.dataTransfer) {
                 e.dataTransfer.effectAllowed = "move"
                 var a = $("a", item)
-                e.dataTransfer.setData("text/plain", (a && a.getAttribute("href")) || "")
+                e.dataTransfer.setData("text/plain", a ? a.getAttribute("href") : "")
             }
         })
 
-        info.addEventListener("dragend", function (e) {
-            var item = e.target.closest(".nv-item")
-            if (!item) return
-            clearDropMarks()
-            drag = null
-        })
+        info.addEventListener("dragend", () => { clearDropMarks(); drag = null })
 
-        function rowList(el) {
-            var ul = el.closest("ul")
-            if (ul && info.contains(ul)) return ul
-            /* 拖到左侧分类名上时，落到它对应的链接网格里 */
-            var group = el.closest(".nv-group")
-            var list = group && $(".nv-links", group)
-            return list && info.contains(list) ? list : null
-        }
-
-        info.addEventListener("dragover", function (e) {
+        info.addEventListener("dragover", e => {
             if (!drag) return
             var target = e.target.closest(".nv-item")
             var empty = e.target.closest(".nv-empty")
@@ -359,46 +237,35 @@
             if (e.dataTransfer) e.dataTransfer.dropEffect = "move"
 
             clearDropMarks()
-            if (empty && !target) {
-                empty.classList.add("nv-drop-before")
-                return
-            }
+            if (empty && !target) { empty.classList.add("nv-drop-before"); return }
             if (!target || target.classList.contains("nv-dragging")) return
-            var rect = target.getBoundingClientRect()
-            /* 瓦片可能排成两行：跨行时按纵向判断，同一行内按横向判断 */
-            var before
-            if (e.clientY < rect.top) {
-                before = true
-            } else if (e.clientY > rect.bottom) {
-                before = false
-            } else {
-                before = e.clientX < rect.left + rect.width / 2
-            }
+            /* 瓦片可能排成两行：跨行按纵向判断，同一行内按横向判断 */
+            var r = target.getBoundingClientRect(), before
+            if (e.clientY < r.top) before = true
+            else if (e.clientY > r.bottom) before = false
+            else before = e.clientX < r.left + r.width / 2
             target.classList.add(before ? "nv-drop-before" : "nv-drop-after")
         })
 
-        info.addEventListener("drop", function (e) {
+        info.addEventListener("drop", e => {
             if (!drag) return
             var ul = rowList(e.target)
             if (!ul) return
             e.preventDefault()
             e.stopPropagation()
 
-            var from = { g: drag.g, i: drag.i }
+            var from = drag
             var target = e.target.closest(".nv-item")
             var empty = e.target.closest(".nv-empty")
 
             if (empty && !target) {
-                /* 空分类：放到第一个位置 */
-                Store.moveLink(from.g, from.i, rowGroup(empty), 0)
+                Store.moveLink(from.g, from.i, rowGroup(empty), 0)       /* 空分类：放第一位 */
             } else if (target && !target.classList.contains("nv-dragging")) {
-                var toG = parseInt(target.getAttribute("data-g"), 10)
-                var toI = parseInt(target.getAttribute("data-i"), 10)
+                var toI = +target.getAttribute("data-i")
                 if (target.classList.contains("nv-drop-after")) toI += 1
-                Store.moveLink(from.g, from.i, toG, toI)
+                Store.moveLink(from.g, from.i, +target.getAttribute("data-g"), toI)
             } else {
-                /* 拖到行尾空白处：追加到该分类末尾 */
-                var g = rowGroup(ul)
+                var g = rowGroup(ul)                                     /* 行尾空白：追加末尾 */
                 if (isNaN(g)) return
                 Store.moveLink(from.g, from.i, g, 9999)
             }
@@ -408,16 +275,10 @@
         })
     }
 
-    /* 页面空白处接受拖入的 JSON 文件（拖链接时不生效） */
-    document.addEventListener("dragover", function (e) {
-        if (drag) return
-        e.preventDefault()
-    })
-
-    document.addEventListener("drop", function (e) {
-        if (drag) return
-        var dt = e.dataTransfer
-        var file = dt && dt.files && dt.files[0]
+    /* 页面空白处接受拖入 JSON 文件（拖链接时不生效） */
+    document.addEventListener("dragover", e => { if (!drag) e.preventDefault() })
+    document.addEventListener("drop", e => {
+        var file = !drag && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]
         if (!file) return
         e.preventDefault()
         readJsonFile(file)
@@ -425,204 +286,152 @@
 
     function readJsonFile(file) {
         var reader = new FileReader()
-        reader.onload = function () {
+        reader.onload = () => {
             var res = Store.importJSON(reader.result)
-            toast(res.ok ? "已导入 " + res.count + " 个分类" : res.msg)
+            toast(res.ok ? `已导入 ${res.count} 个分类` : res.msg)
         }
         reader.readAsText(file)
     }
 
-    /* --------------------------------------------- 3. 编辑 / 删除（委托） */
+    /* ------------------------------------------ 3. 编辑 / 删除（委托） */
 
-    if (info) {
-        info.addEventListener("click", function (e) {
-            var trigger = e.target.closest(".nv-tool, .nv-cat-edit, .nv-cat-del")
-            if (!trigger || !info.contains(trigger)) return
-            e.preventDefault()
-            e.stopPropagation()
+    if (info) info.addEventListener("click", e => {
+        var trigger = e.target.closest(".nv-tool, .nv-cat-edit, .nv-cat-del")
+        if (!trigger || !info.contains(trigger)) return
+        e.preventDefault()
+        e.stopPropagation()
 
-            var act = trigger.getAttribute("data-act")
-            var g = parseInt(trigger.getAttribute("data-g"), 10)
+        var act = trigger.getAttribute("data-act")
+        var g = +trigger.getAttribute("data-g")
 
-            if (act === "del-cat") {
-                var group = Store.all()[g]
-                var catName = group ? group.tag : ""
-                if (window.confirm('删除分类「' + catName + '」及其中的全部链接？')) {
-                    Store.removeCategory(g)
-                    toast("已删除分类「" + catName + "」")
-                }
-                return
+        if (act === "del-cat") {
+            var catName = (Store.all()[g] || {}).tag || ""
+            if (confirm(`删除分类「${catName}」及其中的全部链接？`)) {
+                Store.removeCategory(g)
+                toast(`已删除分类「${catName}」`)
             }
-
-            if (act === "rename-cat") {
-                openCatModal({ g: g })
-                return
-            }
-
-            /* 余下为链接上的编辑/删除 */
-            var i = parseInt(trigger.getAttribute("data-i"), 10)
+        } else if (act === "rename-cat") {
+            openCatModal({ g })
+        } else {
+            var i = +trigger.getAttribute("data-i")
             var item = Store.linkAt(g, i)
             if (!item) return
-
-            if (act === "edit") {
-                openLinkModal({ g: g, i: i, item: item })
-            } else if (act === "del") {
-                if (window.confirm('删除「' + item.name + '」？')) {
-                    Store.removeLink(g, i)
-                    toast("已删除「" + item.name + "」")
-                }
+            if (act === "edit") openLinkModal({ g, i, item })
+            else if (confirm(`删除「${item.name}」？`)) {
+                Store.removeLink(g, i)
+                toast(`已删除「${item.name}」`)
             }
-        })
-    }
+        }
+    })
 
-    /* ------------------------------------------------------- 弹窗逻辑 */
+    /* --------------------------------------------------------- 弹窗
+       formMode: link | cat；editing 为编辑坐标（新增时为 null） */
 
-    var modal = $("#nv-modal")
-    var formMode = "link"   /* link | cat */
-    var editing = null      /* { g, i } 编辑时的坐标，新增为 null */
+    var modal = $("#nv-modal"), formMode = "link", editing = null
 
     function openModal() {
-        if (!modal) return
         modal.classList.add("open")
         modal.setAttribute("aria-hidden", "false")
         document.body.classList.add("nv-locked")
     }
 
     function closeModal() {
-        if (!modal) return
         modal.classList.remove("open")
         modal.setAttribute("aria-hidden", "true")
         document.body.classList.remove("nv-locked")
         editing = null
     }
 
-    function openLinkModal(opts) {
-        formMode = "link"
-        editing = opts && typeof opts.g === "number" ? { g: opts.g, i: opts.i } : null
-        var item = opts && opts.item
+    /* 两个表单共用：标题 + 表单切换 + 打开 + 延迟聚焦（cat 表单同时全选） */
+    function openModalFrame(title, linkForm, focusEl) {
+        formMode = linkForm ? "link" : "cat"
+        $("#nv-modal-title").textContent = title
+        $("#nv-form-link").toggleAttribute("hidden", !linkForm)
+        $("#nv-form-cat").toggleAttribute("hidden", linkForm)
+        openModal()
+        setTimeout(() => { focusEl.focus(); if (!linkForm) focusEl.select() }, 50)
+    }
 
-        $("#nv-modal-title").textContent = editing ? "编辑网址" : "新增网址"
-        $("#nv-form-link").removeAttribute("hidden")
-        $("#nv-form-cat").setAttribute("hidden", "hidden")
+    function openLinkModal(opts) {
+        editing = opts && typeof opts.g === "number" ? { g: opts.g, i: opts.i } : null
 
         var cats = Store.categories()
-        if (!cats.length) {
-            toast("还没有分类，请先新增分类")
-            openCatModal()
-            return
-        }
+        if (!cats.length) { toast("还没有分类，请先新增分类"); return openCatModal() }
 
-        /* 分类下拉框：只列出已有分类 */
+        /* 分类下拉框：只列已有分类 */
         var select = $("#nv-category")
-        select.innerHTML = cats.map(function (tag) {
-            return '<option value="' + esc(tag) + '">' + esc(tag) + "</option>"
-        }).join("")
+        select.innerHTML = cats.map(tag =>
+            `<option value="${Store.esc(tag)}">${Store.esc(tag)}</option>`).join("")
 
-        $("#nv-name").value = item ? item.name : ""
-        $("#nv-url").value = item ? item.url : ""
+        $("#nv-name").value = opts && opts.item ? opts.item.name : ""
+        $("#nv-url").value = opts && opts.item ? opts.item.url : ""
         var current = editing ? Store.all()[editing.g] : null
         select.value = current ? current.tag : cats[cats.length - 1]
 
-        openModal()
-        setTimeout(function () {
-            $("#nv-name").focus()
-        }, 50)
+        openModalFrame(editing ? "编辑网址" : "新增网址", true, $("#nv-name"))
     }
 
     function openCatModal(opts) {
-        formMode = "cat"
-        /* opts.g 存在即为重命名 */
         editing = opts && typeof opts.g === "number" ? { g: opts.g } : null
-        var current = editing ? Store.all()[editing.g] : null
-
-        $("#nv-modal-title").textContent = editing ? "重命名分类" : "新增分类"
-        $("#nv-form-cat").removeAttribute("hidden")
-        $("#nv-form-link").setAttribute("hidden", "hidden")
-
         var catInput = $("#nv-cat-name")
-        catInput.value = current ? current.tag : ""
-        openModal()
-        setTimeout(function () {
-            catInput.focus()
-            catInput.select()
-        }, 50)
+        catInput.value = (editing ? Store.all()[editing.g] : null)?.tag || ""
+        openModalFrame(editing ? "重命名分类" : "新增分类", false, catInput)
     }
 
     function saveForm() {
         if (formMode === "cat") {
             var raw = $("#nv-cat-name").value
-            var res = editing
-                ? Store.renameCategory(editing.g, raw)
-                : Store.addCategory(raw)
-            if (!res.ok) {
-                toast(res.msg)
-                return
-            }
-            var tag = raw.trim()
+            var res = editing ? Store.renameCategory(editing.g, raw) : Store.addCategory(raw)
+            if (!res.ok) { toast(res.msg); return }
             closeModal()
-            toast((editing ? "已重命名为「" : "已新增分类「") + tag + "」")
+            toast(`${editing ? "已重命名为" : "已新增分类"}「${raw.trim()}」`)
             return
         }
 
+        var name = $("#nv-name").value
         var out = Store.saveLink({
-            name: $("#nv-name").value,
+            name: name,
             url: $("#nv-url").value,
             tag: $("#nv-category").value,
-            g: editing ? editing.g : undefined,
-            i: editing ? editing.i : undefined
+            g: editing && editing.g,
+            i: editing && editing.i
         })
-        if (!out.ok) {
-            toast(out.msg)
-            return
-        }
-        var label = $("#nv-name").value.trim()
+        if (!out.ok) { toast(out.msg); return }
         closeModal()
-        toast((editing ? "已保存「" : "已新增「") + label + "」")
+        toast(`${editing ? "已保存" : "已新增"}「${name.trim()}」`)
     }
 
-    /* 把输入框里的地址即时补全后回显，方便用户确认 */
+    /* 网址输入框失焦时即时补全协议并回显 */
     var urlInput = $("#nv-url")
-    if (urlInput) {
-        urlInput.addEventListener("blur", function () {
-            var v = Store.normalizeUrl(this.value)
-            if (v) this.value = v
-        })
-    }
+    urlInput && urlInput.addEventListener("blur", function () {
+        var v = Store.normalizeUrl(this.value)
+        if (v) this.value = v
+    })
 
-    var saveBtn = $("#nv-save")
-    if (saveBtn) saveBtn.addEventListener("click", saveForm)
+    $btn("#nv-save", saveForm)
 
-    if (modal) {
-        modal.addEventListener("click", function (e) {
-            if (e.target.closest("[data-nv-close]")) closeModal()
-            /* 弹窗内部的点击不冒泡到「退出编辑模式」的处理 */
-            e.stopPropagation()
-        })
-    }
+    modal && modal.addEventListener("click", e => {
+        if (e.target.closest("[data-nv-close]")) closeModal()
+        e.stopPropagation()      /* 弹窗内点击不冒泡到「退出编辑模式」 */
+    })
 
-    document.addEventListener("keydown", function (e) {
+    document.addEventListener("keydown", e => {
         var open = modal && modal.classList.contains("open")
-        if (e.key === "Escape") {
-            if (open) closeModal()
-            else setEditMode(false)
-            return
-        }
-        if (e.key === "Enter" && open && e.target && e.target.tagName !== "TEXTAREA") {
+        if (e.key === "Escape") { open ? closeModal() : setEditMode(false); return }
+        if (e.key === "Enter" && open && e.target.tagName !== "TEXTAREA") {
             e.preventDefault()
             saveForm()
         }
     })
 
-    /* ------------------------------------------------------ 夜间模式 */
+    /* ------------------------------------------------------- 夜间模式 */
 
-    /* 主题记在 localStorage，首次访问默认浅色 */
     var THEME_KEY = "nav_theme_v1"
     var themeBtn = $("#nav-theme")
 
-    /* 图标：浅色时显示月亮（点了会变暗），深色时显示太阳 */
+    /* 图标：浅色显示月亮（点了变暗），深色显示太阳；主题记在 localStorage，首次访问默认浅色 */
     function paintThemeButton(dark) {
-        if (!themeBtn) return
-        var icon = themeBtn.querySelector(".fa")
+        var icon = themeBtn && themeBtn.querySelector(".fa")
         if (icon) {
             icon.classList.toggle("fa-moon-o", !dark)
             icon.classList.toggle("fa-sun-o", dark)
@@ -637,97 +446,72 @@
 
     setTheme(getPref(THEME_KEY) === "dark")
 
-    if (themeBtn) {
-        themeBtn.addEventListener("click", function (e) {
-            e.stopPropagation()
-            var dark = !document.documentElement.classList.contains("dark")
-            setTheme(dark)
-            setPref(THEME_KEY, dark ? "dark" : "light")
-        })
-    }
-
-    /* ------------------------------------------------------ 顶部工具栏 */
-
-    /* 齿轮切换编辑模式：控制工具栏与各项编辑/删除按钮的显隐 */
-    function setEditMode(on) {
-        document.body.classList.toggle("nv-edit-mode", !!on)
-        /* 编辑模式下瓦片要让位给悬浮按钮，列数需要重算 */
-        queueCols()
-    }
-
-    var gear = $("#nav-gear")
-    if (gear) {
-        gear.addEventListener("click", function (e) {
-            e.stopPropagation()
-            setEditMode(!document.body.classList.contains("nv-edit-mode"))
-        })
-    }
-
-    /* 点击页面空白处退出编辑模式（弹窗与工具条上的点击除外） */
-    document.addEventListener("click", function (e) {
-        if (!document.body.classList.contains("nv-edit-mode")) return
-        if (e.target.closest("#nav-gear, #nav-toolbar, .nv-modal, .nv-tools, .nv-cat-tools")) return
-        setEditMode(false)
+    themeBtn && themeBtn.addEventListener("click", e => {
+        e.stopPropagation()
+        var dark = !document.documentElement.classList.contains("dark")
+        setTheme(dark)
+        setPref(THEME_KEY, dark ? "dark" : "light")
     })
 
-    var addUrlBtn = $("#nv-add-url")
-    if (addUrlBtn) addUrlBtn.addEventListener("click", function () { openLinkModal(null) })
+    /* ----------------------------------------------------- 顶部工具栏 */
 
-    var addCatBtn = $("#nv-add-cat")
-    if (addCatBtn) addCatBtn.addEventListener("click", function () { openCatModal() })
-
-    var exportBtn = $("#nv-export")
-    if (exportBtn) {
-        exportBtn.addEventListener("click", function () {
-            var blob = new Blob([Store.exportJSON()], { type: "application/json" })
-            var url = URL.createObjectURL(blob)
-            var a = document.createElement("a")
-            a.href = url
-            a.download = "nav-links-" + new Date().toISOString().slice(0, 10) + ".json"
-            document.body.appendChild(a)
-            a.click()
-            document.body.removeChild(a)
-            setTimeout(function () { URL.revokeObjectURL(url) }, 1000)
-            toast("已导出 JSON 文件")
-        })
+    /* 齿轮切换编辑模式：控制工具栏与编辑/删除按钮显隐 */
+    function setEditMode(on) {
+        var next = !!on
+        if (next === document.body.classList.contains("nv-edit-mode")) return
+        document.body.classList.toggle("nv-edit-mode", next)
+        queueCols()      /* 编辑模式瓦片要让位悬浮按钮，列数需重算 */
     }
 
-    var importBtn = $("#nv-import")
+    $btn("#nav-gear", e => {
+        e.stopPropagation()
+        setEditMode(!document.body.classList.contains("nv-edit-mode"))
+    })
+
+    /* 点击页面空白处退出编辑模式（弹窗与工具条上的点击除外） */
+    document.addEventListener("click", e => {
+        if (document.body.classList.contains("nv-edit-mode") &&
+            !e.target.closest("#nav-gear, #nav-toolbar, .nv-modal, .nv-tools, .nv-cat-tools")) setEditMode(false)
+    })
+
+    $btn("#nv-add-url", () => openLinkModal(null))
+    $btn("#nv-add-cat", () => openCatModal())
+    $btn("#nv-export", () => {
+        var url = URL.createObjectURL(new Blob([Store.exportJSON()], { type: "application/json" }))
+        var a = document.createElement("a")
+        a.href = url
+        a.download = `nav-links-${new Date().toISOString().slice(0, 10)}.json`
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        toast("已导出 JSON 文件")
+    })
+    $btn("#nv-import", () => $("#nv-import-file").click())
+    $btn("#nv-reset", () => {
+        if (!confirm("恢复默认设置会清除当前所有分类和网址，确定继续？")) return
+        Store.reset()
+        toast("已恢复默认设置")
+    })
+
     var importFile = $("#nv-import-file")
-    if (importBtn && importFile) {
-        importBtn.addEventListener("click", function () { importFile.click() })
-        importFile.addEventListener("change", function () {
-            var file = this.files && this.files[0]
-            if (file) readJsonFile(file)
-            this.value = ""
-        })
-    }
+    importFile && importFile.addEventListener("change", function () {
+        this.files && this.files[0] && readJsonFile(this.files[0])
+        this.value = ""
+    })
 
-    var resetBtn = $("#nv-reset")
-    if (resetBtn) {
-        resetBtn.addEventListener("click", function () {
-            if (!window.confirm("恢复默认设置会清除当前所有分类和网址，确定继续？")) return
-            Store.reset()
-            toast("已恢复默认设置")
-        })
-    }
-
-    /* ------------------------------------------------------------ 提示 */
-
-    var toastEl = $("#nv-toast")
-    var toastTimer = null
+    /* ----------------------------------------------------------- 提示 */
 
     function toast(msg) {
-        if (!toastEl) return
-        toastEl.textContent = msg
-        toastEl.classList.add("show")
-        clearTimeout(toastTimer)
-        toastTimer = setTimeout(function () {
-            toastEl.classList.remove("show")
-        }, TOAST_MS)
+        var el = $("#nv-toast")
+        if (!el) return
+        el.textContent = msg
+        el.classList.add("show")
+        clearTimeout(toast.t)
+        toast.t = setTimeout(() => el.classList.remove("show"), TOAST_MS)
     }
 
-    /* ------------------------------------------------------------ 启动 */
+    /* ----------------------------------------------------------- 启动 */
 
     Store.start()
     render()
