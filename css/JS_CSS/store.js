@@ -219,10 +219,6 @@ window.NavStore = (function () {
         return data
     }
 
-    function all() {
-        return start()
-    }
-
     function save() {
         try {
             window.localStorage.setItem(KEY, JSON.stringify(data))
@@ -385,7 +381,6 @@ window.NavStore = (function () {
     }
 
     return {
-        all: all,
         start: start,
         commit: commit,
         save: save,

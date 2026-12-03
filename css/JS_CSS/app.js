@@ -79,8 +79,6 @@
     /* 启动恢复上次选择，非法值回退必应 */
     var saved = getPref(SRCH_KEY)
     applyEngine(ENGINES[saved] ? saved : "bing")
-    window.addEventListener("resize", syncSegThumb)
-    window.addEventListener("load", syncSegThumb)
 
     /* ------------------------------------------------ 2. 链接列表渲染 */
 
@@ -88,7 +86,7 @@
     var workLink = $(".work-link")
 
     const toolBtn = (cls, act, g, i, icon, title) =>
-        `<a href="javascript:;" class="${cls}" data-act="${act}" data-g="${g}"${i != null ? ` data-i="${i}"` : ""} title="${title}"><i class="fa fa-${icon}"></i></a>`
+        `<a href="javascript:;" class="${cls}" data-act="${act}" data-g="${g}"${i != null ? ` data-i="${i}"` : ""} title="${title}"><svg class="fa"><use href="#fa-${icon}"/></svg></a>`
 
     function linkItemHtml(item, g, i) {
         return `<li class="nv-item" draggable="true" data-g="${g}" data-i="${i}">` +
@@ -100,7 +98,7 @@
 
     function render() {
         if (!info) return
-        var list = Store.all()
+        var list = Store.start()
 
         /* 全部分类收进一张拉通的玻璃大卡片，一排一个分类：
            左列分类名，右列链接瓦片；列数由 syncCols() 按真实宽度算，放不下自然换行。 */
@@ -172,8 +170,9 @@
         colsRaf = requestAnimationFrame(() => { colsRaf = 0; syncCols() })
     }
 
-    window.addEventListener("resize", queueCols)
-    window.addEventListener("load", queueCols)
+    /* 合并 resize/load：同步分段器滑块 + 链接瓦片列数 */
+    window.addEventListener("resize", () => { syncSegThumb(); queueCols() })
+    window.addEventListener("load", () => { syncSegThumb(); queueCols() })
     window.navAppRefresh = render             /* Store 数据变化后回调刷新 */
 
     /* ------------------------------------------------------- 拖拽排序 */
@@ -185,19 +184,10 @@
             .forEach(el => el.classList.remove("nv-drop-before", "nv-drop-after", "nv-dragging"))
     }
 
-    /* 从元素自身或所属行读取分类下标 */
+    /* 从元素自身或所属容器读取分类下标（closest 会先命中自身） */
     function rowGroup(el) {
-        var g = parseInt(el.getAttribute("data-g"), 10)
-        if (isNaN(g)) {
-            var owner = el.closest("[data-g]")
-            if (owner) g = parseInt(owner.getAttribute("data-g"), 10)
-        }
-        if (isNaN(g)) {
-            var ul = el.closest("ul")
-            var cat = ul && $(".nv-cat", ul)
-            if (cat) g = parseInt(cat.getAttribute("data-g"), 10)
-        }
-        return g
+        var owner = el.closest("[data-g]")
+        return owner ? parseInt(owner.getAttribute("data-g"), 10) : null
     }
 
     /* 拖到分类名上时，落到它对应的链接网格里 */
@@ -264,7 +254,7 @@
                 Store.moveLink(from.g, from.i, +target.getAttribute("data-g"), toI)
             } else {
                 var g = rowGroup(ul)                                     /* 行尾空白：追加末尾 */
-                if (isNaN(g)) return
+                if (g == null) return
                 Store.moveLink(from.g, from.i, g, 9999)
             }
 
@@ -303,7 +293,7 @@
         var g = +trigger.getAttribute("data-g")
 
         if (act === "del-cat") {
-            var catName = (Store.all()[g] || {}).tag || ""
+            var catName = (Store.start()[g] || {}).tag || ""
             if (confirm(`删除分类「${catName}」及其中的全部链接？`)) {
                 Store.removeCategory(g)
                 toast(`已删除分类「${catName}」`)
@@ -363,7 +353,7 @@
 
         $("#nv-name").value = opts && opts.item ? opts.item.name : ""
         $("#nv-url").value = opts && opts.item ? opts.item.url : ""
-        var current = editing ? Store.all()[editing.g] : null
+        var current = editing ? Store.start()[editing.g] : null
         select.value = current ? current.tag : cats[cats.length - 1]
 
         openModalFrame(editing ? "编辑网址" : "新增网址", true, $("#nv-name"))
@@ -372,7 +362,7 @@
     function openCatModal(opts) {
         editing = opts && typeof opts.g === "number" ? { g: opts.g } : null
         var catInput = $("#nv-cat-name")
-        catInput.value = (editing ? Store.all()[editing.g] : null)?.tag || ""
+        catInput.value = (editing ? Store.start()[editing.g] : null)?.tag || ""
         openModalFrame(editing ? "重命名分类" : "新增分类", false, catInput)
     }
 
@@ -429,11 +419,8 @@
 
     /* 图标：浅色显示月亮（点了变暗），深色显示太阳；主题记在 localStorage，首次访问默认浅色 */
     function paintThemeButton(dark) {
-        var icon = themeBtn && themeBtn.querySelector(".fa")
-        if (icon) {
-            icon.classList.toggle("fa-moon-o", !dark)
-            icon.classList.toggle("fa-sun-o", dark)
-        }
+        var use = themeBtn && themeBtn.querySelector(".fa use")
+        if (use) use.setAttribute("href", dark ? "#fa-sun-o" : "#fa-moon-o")
         themeBtn.setAttribute("title", dark ? "浅色模式" : "夜间模式")
     }
 
